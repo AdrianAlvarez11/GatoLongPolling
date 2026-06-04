@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gato · Long Polling</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .app {
+            width: 100%;
+            max-width: 500px;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 48px;
+            padding: 32px 24px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+
+        .title {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #0f172a, #3b82f6);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #64748b;
+            font-size: 0.85rem;
+            margin-bottom: 32px;
+            border-bottom: 1px solid #e2e8f0;
+            display: inline-block;
+            padding-bottom: 6px;
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 14px 20px;
+            font-size: 1rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 60px;
+            outline: none;
+            text-align: center;
+            margin-bottom: 16px;
+        }
+
+        .input-field:focus {
+            border-color: #3b82f6;
+        }
+
+        .btn-primary {
+            width: 100%;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 14px;
+            border-radius: 60px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-primary:hover {
+            background: #2563eb;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin: 28px 0;
+            background: #f1f5f9;
+            padding: 16px;
+            border-radius: 32px;
+        }
+
+        .cell {
+            aspect-ratio: 1;
+            background: white;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            font-weight: 800;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+
+        .info-box {
+            background: #f1f5f9;
+            padding: 12px;
+            border-radius: 60px;
+            font-weight: 500;
+            margin: 16px 0;
+            color: #1e293b;
+        }
+
+        .btn-secondary {
+            width: 100%;
+            background: #64748b;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 60px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            margin-top: 12px;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Pantalla de conexión -->
+        <div id="pantallaLogin" class="card">
+            <div class="title">🐱 GATO</div>
+            <div class="subtitle">Long Polling · Tic Tac Toe</div>
+            <input type="text" id="nombreInput" class="input-field" placeholder="Tu nombre" maxlength="20">
+            <button id="btnConectar" class="btn-primary">🔌 Conectar y jugar</button>
+        </div>
+
+        <!-- Pantalla del juego -->
+        <div id="pantallaJuego" class="card hidden">
+            <div class="title">🎮 Partida</div>
+            <div id="infoSala" class="info-box">🟢 Conectando...</div>
+            <div id="tablero" class="board">
+                <div class="cell" data-position="0"></div>
+                <div class="cell" data-position="1"></div>
+                <div class="cell" data-position="2"></div>
+                <div class="cell" data-position="3"></div>
+                <div class="cell" data-position="4"></div>
+                <div class="cell" data-position="5"></div>
+                <div class="cell" data-position="6"></div>
+                <div class="cell" data-position="7"></div>
+                <div class="cell" data-position="8"></div>
+            </div>
+            <div id="estado" class="info-box">⏳ Esperando oponente...</div>
+            <button id="btnReiniciar" class="btn-secondary">🔄 Nueva partida</button>
+        </div>
+    </div>
+
+    <script>
+        // SIMULACIÓN VISUAL - Solo para mostrar pantallas
+        const pantallaLogin = document.getElementById('pantallaLogin');
+        const pantallaJuego = document.getElementById('pantallaJuego');
+        const btnConectar = document.getElementById('btnConectar');
+        const btnReiniciar = document.getElementById('btnReiniciar');
+        const estadoDiv = document.getElementById('estado');
+        const infoSala = document.getElementById('infoSala');
+        const celdas = document.getElementsByClassName("cell");
+        
+
+        // Botón conectar: muestra pantalla de juego y luego mensaje final
+        btnConectar.addEventListener('click', () => {
+            const nombre = document.getElementById('nombreInput').value.trim();
+            localStorage.setItem("nombre", nombre);
+            if (!nombre) {
+                alert('Escribe tu nombre primero');
+                return;
+            }
+
+            // Cambiar a pantalla de juego
+            pantallaLogin.classList.add('hidden');
+            pantallaJuego.classList.remove('hidden');
+            
+            // Mostrar mensaje de espera
+            infoSala.innerHTML = `👋 Hola ${nombre}`;
+            estadoDiv.innerHTML = '⏳ Buscando oponente...';
+            SolicitarSala();
+
+        });
+
+        async function SolicitarSala() {
+            let nombre = localStorage.getItem("nombre");
+            document.querySelector("#pantallaJuego .title").textContent += " de " + nombre;
+            let id = localStorage.getItem("IdUsuario");
+            if (!id) {
+                id = crypto.randomUUID();
+                localStorage.setItem("IdUsuario", id);
+            }
+
+            let json = { Nombre: nombre, Id: id };
+
+            let res = await fetch("/gato/registrar", {
+                method: "POST",
+                body: JSON.stringify(json),
+                headers: {
+                    "content-type":"application/json"
+                }
+            })
+
+            if (res.ok) {
+                dibujarTablero(res);
+            }
+        }
+
+        async function esperar(id){
+            let response = await fetch("/gato/esperarTurno?id="+id);
+            if (response.ok) {
+                await dibujarTablero(response);
+            }
+        }
+
+        async function enviarAlServer(id, pos) {
+            let body = { Id: id, Posicion: pos };
+            let response = await fetch("/gato/jugar", {
+                method: "POST",
+                body: JSON.stringify(body),
+                headers: {
+                    "content-type": "application/json"
+                }
+            });
+
+            if (response.ok) {
+                await dibujarTablero(response);
+            }
+        }
+
+        async function dibujarTablero(res) {
+            let tablero = await res.json();
+            let id = localStorage.getItem("IdUsuario"); // Obtenemos el id del storage
+
+                infoSala.innerHTML = tablero.MensajeSuperior;
+                estadoDiv.innerHTML = tablero.MensajeInferior;
+
+                console.log(tablero);
+
+                for (var i = 0; i < tablero.Tablero.length; i++) {
+
+                    celdas[i].innerText = tablero.Tablero[i];
+                    if (tablero.Terminado) {
+                        celdas[i].style.pointerEvents = "none";
+
+                    }
+                    else {
+                        celdas[i].style.pointerEvents = tablero.IdTurno != id ? "none" : "auto";
+
+                    }
+
+                }
+
+                //si no es mi turno, espero con long polling
+            if (!tablero.Terminado && tablero.IdTurno != id) {
+                await esperar(id)
+
+            }
+            
+        }
+
+        document.querySelector(".board").addEventListener("click", async function (e) {
+            if (e.target.classList.contains("cell")) {
+
+                if (!e.target.textContent) {
+                    let id = localStorage.getItem("IdUsuario"); // Obtenemos el id del storage
+
+                    let numero = parseInt(e.target.dataset.position);
+                    await enviarAlServer(id, numero);
+
+                }
+            }
+        });
+
+
+        // Botón reiniciar: vuelve a la pantalla de login
+        btnReiniciar.addEventListener('click', () => {
+            pantallaJuego.classList.add('hidden');
+            pantallaLogin.classList.remove('hidden');
+            document.getElementById('nombreInput').value = '';
+        });
+    </script>
+</body>
+</html>
